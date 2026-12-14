@@ -1,0 +1,20 @@
+{
+  "name": "kotona",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d db",
+    "dev": "npm run dev --workspace @kotona/api & npm run dev --workspace @kotona/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "setup": "npm install && npm run db:generate --workspace @kotona/api"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
