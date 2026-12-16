@@ -86,3 +86,54 @@ export type InvitePreview = {
   /** Only set when the visitor is signed in. */
   alreadyMember?: boolean
 }
+
+// ---- Shopping list ----
+
+const quantity = z
+  .string()
+  .trim()
+  .max(30, 'Use at most 30 characters')
+  // An empty box means "no quantity".
+  .transform((q) => q || null)
+
+export const addItemSchema = z.object({
+  name: z.string().trim().min(1, 'What do you need?').max(80, 'Use at most 80 characters'),
+  quantity: quantity.nullish(),
+})
+export type AddItemInput = z.input<typeof addItemSchema>
+
+export const updateItemSchema = addItemSchema
+  .extend({ checked: z.boolean() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to change')
+export type UpdateItemInput = z.input<typeof updateItemSchema>
+
+export type ShoppingItem = {
+  id: string
+  name: string
+  quantity: string | null
+  checked: boolean
+  addedBy: string | null
+  checkedBy: string | null
+  createdAt: string
+  /** Used to ignore an older copy of an item that arrives after a newer one. */
+  updatedAt: string
+}
+
+// ---- Live updates (Socket.IO) ----
+// Typed events: Socket.IO checks both sides against these at compile time.
+
+export type JoinResult = { ok: true } | { ok: false; error: string }
+
+export interface ServerToClientEvents {
+  'item:saved': (householdId: string, item: ShoppingItem) => void
+  'item:removed': (householdId: string, itemId: string) => void
+  'items:cleared': (householdId: string, itemIds: string[]) => void
+  /** You were removed from the household, or it was deleted. */
+  'household:gone': (householdId: string) => void
+}
+
+export interface ClientToServerEvents {
+  'household:join': (householdId: string, done: (result: JoinResult) => void) => void
+  'household:leave': (householdId: string) => void
+}

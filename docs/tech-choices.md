@@ -68,6 +68,27 @@ The front end and the API are separate programs in one repository (a "monorepo")
 - **Polling** (asking the server every few seconds): easy, but slow and wasteful.
 - **Hosted services (Pusher, Ably, Supabase Realtime)**: no server work, but less to show and a monthly cost later.
 
+### How the live shopping list is wired
+
+**Changes go through REST, and the socket only announces them.** Adding or ticking an item is an ordinary `POST` or `PATCH`. The route checks the input and the user's membership, saves the change, and then pushes an `item:saved` event to the household's room. So there's one place for validation and permissions, and Supertest tests cover all of it. Sending changes over the socket instead would mean writing auth and validation twice, and those paths are harder to test.
+
+**Rooms and access:**
+- The WebSocket handshake is an ordinary same-origin HTTP request, so the browser sends the session cookie with it. The server looks up the session exactly as the REST routes do, so no separate token is needed.
+- A socket joins `household:<id>` only after the server checks membership, using the same "not found" answer outsiders get from REST.
+- Each socket is also in `user:<id>` and `session:<hash>` rooms. Removing someone takes all their tabs out of the household room at once, and logging out disconnects that login's sockets.
+- The events are typed (`ServerToClientEvents` and `ClientToServerEvents` in `@kotona/shared`), so a typo in an event name fails the build on both sides.
+
+**Not losing updates:**
+- When the page opens, it joins the room first and loads the list second. In the other order, a change made between the two would be lost.
+- Rooms don't survive a reconnect, so every reconnect joins again and loads the list again. That picks up anything that changed while the phone was offline.
+- The same item can arrive twice (as the HTTP answer and as an event), or out of order. Each item has an `updatedAt`, and the page keeps the newer copy.
+- Ticking an item updates the screen immediately and is undone if the server says no (an "optimistic update"). Adding an item waits for the server, which is quick, so nothing appears and then vanishes.
+
+**Alternatives considered:**
+- **Socket.IO's "connection state recovery"**: it replays missed events after a short disconnect. Re-loading the list is simpler and also works after long disconnects or a server restart.
+- **Several named lists per household** (Lidl, Alko): one more table and screen. Left out to keep the milestone small; easy to add later.
+- **A Redis adapter for Socket.IO**: needed once there's more than one server process, so that an event sent on one reaches sockets on the others. Kotona runs one process.
+
 ## Login: sessions in a secure cookie
 
 **Why:** passwords are hashed with Argon2, the current recommended hashing algorithm. After login the server stores a session and gives the browser an `httpOnly` cookie that JavaScript can't read, which protects against token theft through XSS (attacks that inject scripts into the page). Logging out removes the session on the server, so it ends at once.

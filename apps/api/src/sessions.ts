@@ -22,20 +22,18 @@ export async function startSession(res: Response, userId: string) {
   })
 }
 
-/** Delete the current session (if any) and clear the cookie. */
-export async function endSession(req: Request, res: Response) {
+/** Delete the current session (if any) and clear the cookie. Returns the session's token hash. */
+export async function endSession(req: Request, res: Response): Promise<string | null> {
   const token: unknown = req.cookies?.[SESSION_COOKIE]
-  if (typeof token === 'string') {
-    await db.session.deleteMany({ where: { tokenHash: hashToken(token) } })
-  }
   res.clearCookie(SESSION_COOKIE, { path: '/' })
+  if (typeof token !== 'string') return null
+  const tokenHash = hashToken(token)
+  await db.session.deleteMany({ where: { tokenHash } })
+  return tokenHash
 }
 
-/** Look up the signed-in user from the cookie. Returns null when not signed in. */
-export async function currentUser(req: Request): Promise<PublicUser | null> {
-  const token: unknown = req.cookies?.[SESSION_COOKIE]
-  if (typeof token !== 'string') return null
-
+/** Look up the user a session token belongs to. Returns null for unknown or expired tokens. */
+export async function userFromToken(token: string): Promise<PublicUser | null> {
   const session = await db.session.findUnique({
     where: { tokenHash: hashToken(token) },
     include: { user: { select: { id: true, name: true, email: true } } },
@@ -46,6 +44,12 @@ export async function currentUser(req: Request): Promise<PublicUser | null> {
     return null
   }
   return session.user
+}
+
+/** Look up the signed-in user from the cookie. Returns null when not signed in. */
+export async function currentUser(req: Request): Promise<PublicUser | null> {
+  const token: unknown = req.cookies?.[SESSION_COOKIE]
+  return typeof token === 'string' ? userFromToken(token) : null
 }
 
 declare global {

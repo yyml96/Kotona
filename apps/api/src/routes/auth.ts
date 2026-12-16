@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { loginSchema, signupSchema, type PublicUser } from '@kotona/shared'
 import { db } from '../db.ts'
 import { HttpError } from '../http-error.ts'
+import { realtime, sessionRoom } from '../realtime.ts'
 import { endSession, requireUser, startSession } from '../sessions.ts'
 
 export const authRouter = Router()
@@ -42,7 +43,9 @@ authRouter.post('/login', async (req, res) => {
 })
 
 authRouter.post('/logout', async (req, res) => {
-  await endSession(req, res)
+  const sessionHash = await endSession(req, res)
+  // Close this login's live connections too, so a logged-out tab stops receiving updates.
+  if (sessionHash) realtime(req)?.in(sessionRoom(sessionHash)).disconnectSockets(true)
   res.status(204).end()
 })
 
