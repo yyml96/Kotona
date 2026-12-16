@@ -11,7 +11,7 @@ export const app = createApp()
 
 /** Empty every table, so each test starts from a clean database. */
 export async function resetDb() {
-  await db.$executeRawUnsafe('TRUNCATE "ChoreCompletion", "ChoreParticipant", "Chore", "ShoppingItem", "Invite", "Membership", "Household", "Session", "User" CASCADE')
+  await db.$executeRawUnsafe('TRUNCATE "ExpenseShare", "Expense", "Payment", "ChoreCompletion", "ChoreParticipant", "Chore", "ShoppingItem", "Invite", "Membership", "Household", "Session", "User" CASCADE')
 }
 
 /** A supertest "agent" keeps cookies between requests, like a browser. */

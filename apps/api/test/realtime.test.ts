@@ -181,3 +181,34 @@ describe('live chores', () => {
     expect(bobSaw).toEqual([])
   })
 })
+
+describe('live costs', () => {
+  const costs = (household = id) => `/api/households/${household}/costs`
+
+  it('tells the household whenever money changes, and no one else', async () => {
+    const bobSocket = await openList(b)
+    const bobSaw = record(bobSocket, 'costs:changed')
+    const c = await signedIn(carol)
+    const elsewhere = await createHousehold(c, "Carol's place")
+    const carolSocket = live.connect(c.cookie)
+    await connected(carolSocket)
+    expect(await joinHousehold(carolSocket, elsewhere)).toEqual({ ok: true })
+    const carolSaw = record(carolSocket, 'costs:changed')
+
+    const day = formatDay(new Date())
+    const e = await a
+      .post(`${costs()}/expenses`)
+      .send({ description: 'Pizza', amountCents: 2000, paidById: a.id, splitBetween: [a.id, b.id], spentOn: day })
+      .expect(201)
+    const p = await b
+      .post(`${costs()}/payments`)
+      .send({ fromId: b.id, toId: a.id, amountCents: 1000, paidOn: day })
+      .expect(201)
+    await a.delete(`${costs()}/payments/${p.body.payment.id}`).expect(204)
+    await a.delete(`${costs()}/expenses/${e.body.expense.id}`).expect(204)
+    await settle()
+
+    expect(bobSaw).toEqual([[id], [id], [id], [id]])
+    expect(carolSaw).toEqual([])
+  })
+})

@@ -1,14 +1,19 @@
 import type {
+  AddExpenseInput,
   AddItemInput,
+  AddPaymentInput,
   ApiError,
   Chore,
   CompleteChoreInput,
+  Costs,
+  Expense,
   CreateChoreInput,
   HouseholdDetail,
   HouseholdSummary,
   Invite,
   InvitePreview,
   LoginInput,
+  Payment,
   PublicUser,
   Role,
   ShoppingItem,
@@ -83,6 +88,16 @@ export const api = {
     call<{ chore: Chore }>('POST', `/households/${id}/chores/${choreId}/complete`, input),
   removeChore: (id: string, choreId: string) =>
     call<void>('DELETE', `/households/${id}/chores/${choreId}`),
+
+  costs: (id: string) => call<Costs>('GET', `/households/${id}/costs`),
+  addExpense: (id: string, input: AddExpenseInput) =>
+    call<{ expense: Expense }>('POST', `/households/${id}/costs/expenses`, input),
+  removeExpense: (id: string, expenseId: string) =>
+    call<void>('DELETE', `/households/${id}/costs/expenses/${expenseId}`),
+  addPayment: (id: string, input: AddPaymentInput) =>
+    call<{ payment: Payment }>('POST', `/households/${id}/costs/payments`, input),
+  removePayment: (id: string, paymentId: string) =>
+    call<void>('DELETE', `/households/${id}/costs/payments/${paymentId}`),
 
   previewInvite: (token: string) =>
     call<{ invite: InvitePreview }>('GET', `/invites/${encodeURIComponent(token)}`),

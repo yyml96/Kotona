@@ -45,7 +45,10 @@ export function useLiveHousehold(householdId: string, load: () => Promise<void>)
     socket.on('connect', onConnect)
     socket.on('disconnect', onDisconnect)
     if (socket.connected) onConnect()
-    else socket.connect()
+    // Only start connecting if it isn't already: calling connect() while the
+    // first attempt is half done sends a second handshake, and the server
+    // drops the connection (seen as a one-second "Reconnecting…" on load).
+    else if (!socket.active) socket.connect()
 
     return () => {
       socket.off('connect', onConnect)

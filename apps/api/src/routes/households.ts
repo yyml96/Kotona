@@ -13,6 +13,8 @@ import { closeHousehold, revokeAccess } from '../realtime.ts'
 import { requireUser } from '../sessions.ts'
 import { broadcastChores, handOverChores } from '../chores.ts'
 import { choresRouter } from './chores.ts'
+import { costsRouter } from './costs.ts'
+import { assertSettled } from '../costs.ts'
 import { itemsRouter } from './items.ts'
 import { hashToken, newToken } from '../tokens.ts'
 
@@ -20,6 +22,7 @@ export const householdsRouter = Router()
 householdsRouter.use(requireUser)
 householdsRouter.use('/:householdId/items', itemsRouter)
 householdsRouter.use('/:householdId/chores', choresRouter)
+householdsRouter.use('/:householdId/costs', costsRouter)
 
 const INVITE_DAYS = 7
 
@@ -124,7 +127,10 @@ householdsRouter.delete('/:householdId/members/:userId', requireMember, async (r
   }
 
   const result = await withHouseholdLock(householdId, async (tx) => {
-    const target = await tx.membership.findFirst({ where: { householdId, userId } })
+    const target = await tx.membership.findFirst({
+      where: { householdId, userId },
+      include: { user: { select: { name: true } } },
+    })
     if (!target) throw new HttpError(404, 'Member not found')
 
     const memberCount = await tx.membership.count({ where: { householdId } })
@@ -134,6 +140,8 @@ householdsRouter.delete('/:householdId/members/:userId', requireMember, async (r
       return { deleted: true, chores: [] }
     }
     if (target.role === 'ADMIN') await assertAnotherAdmin(tx, householdId, userId)
+    // Money owed to or by someone can't just disappear with them.
+    await assertSettled(tx, householdId, userId, target.user.name, leaving)
     // Their turns pass to the next person before they leave the rotations.
     const chores = await handOverChores(tx, householdId, userId)
     await tx.membership.delete({ where: { householdId_userId: { householdId, userId } } })
