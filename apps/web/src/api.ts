@@ -1,4 +1,5 @@
 import type {
+  AddItemInput,
   ApiError,
   HouseholdDetail,
   HouseholdSummary,
@@ -7,7 +8,9 @@ import type {
   LoginInput,
   PublicUser,
   Role,
+  ShoppingItem,
   SignupInput,
+  UpdateItemInput,
 } from '@kotona/shared'
 
 /** Thrown for any non-2xx answer; carries the API's message and per-field errors. */
@@ -57,6 +60,16 @@ export const api = {
     call<{ invite: Invite; token: string }>('POST', `/households/${id}/invites`),
   revokeInvite: (id: string, inviteId: string) =>
     call<void>('DELETE', `/households/${id}/invites/${inviteId}`),
+  items: (id: string) => call<{ items: ShoppingItem[] }>('GET', `/households/${id}/items`),
+  addItem: (id: string, input: AddItemInput) =>
+    call<{ item: ShoppingItem }>('POST', `/households/${id}/items`, input),
+  updateItem: (id: string, itemId: string, input: UpdateItemInput) =>
+    call<{ item: ShoppingItem }>('PATCH', `/households/${id}/items/${itemId}`, input),
+  removeItem: (id: string, itemId: string) =>
+    call<void>('DELETE', `/households/${id}/items/${itemId}`),
+  clearChecked: (id: string) =>
+    call<{ removed: number }>('DELETE', `/households/${id}/items/checked`),
+
   previewInvite: (token: string) =>
     call<{ invite: InvitePreview }>('GET', `/invites/${encodeURIComponent(token)}`),
   acceptInvite: (token: string) =>

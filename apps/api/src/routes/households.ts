@@ -9,11 +9,14 @@ import {
 import { assertAnotherAdmin, requireAdmin, requireMember, withHouseholdLock } from '../access.ts'
 import { db } from '../db.ts'
 import { HttpError } from '../http-error.ts'
+import { closeHousehold, revokeAccess } from '../realtime.ts'
 import { requireUser } from '../sessions.ts'
+import { itemsRouter } from './items.ts'
 import { hashToken, newToken } from '../tokens.ts'
 
 export const householdsRouter = Router()
 householdsRouter.use(requireUser)
+householdsRouter.use('/:householdId/items', itemsRouter)
 
 const INVITE_DAYS = 7
 
@@ -78,6 +81,7 @@ householdsRouter.patch('/:householdId', requireMember, requireAdmin, async (req,
 householdsRouter.delete('/:householdId', requireMember, requireAdmin, async (req, res) => {
   // Memberships and invites go with it (onDelete: Cascade in the schema).
   await db.household.delete({ where: { id: req.membership!.householdId } })
+  closeHousehold(req, req.membership!.householdId)
   res.status(204).end()
 })
 
@@ -116,7 +120,7 @@ householdsRouter.delete('/:householdId/members/:userId', requireMember, async (r
     throw new HttpError(403, 'Only admins of this household can do that')
   }
 
-  await withHouseholdLock(householdId, async (tx) => {
+  const deleted = await withHouseholdLock(householdId, async (tx) => {
     const target = await tx.membership.findFirst({ where: { householdId, userId } })
     if (!target) throw new HttpError(404, 'Member not found')
 
@@ -124,11 +128,15 @@ householdsRouter.delete('/:householdId/members/:userId', requireMember, async (r
     if (memberCount === 1) {
       // The last person out: nothing would be left to manage it, so delete it.
       await tx.household.delete({ where: { id: householdId } })
-      return
+      return true
     }
     if (target.role === 'ADMIN') await assertAnotherAdmin(tx, householdId, userId)
     await tx.membership.delete({ where: { householdId_userId: { householdId, userId } } })
+    return false
   })
+  // Live updates stop at once for whoever is no longer a member.
+  if (deleted) closeHousehold(req, householdId)
+  else revokeAccess(req, householdId, userId)
   res.status(204).end()
 })
 

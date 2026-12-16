@@ -19,6 +19,8 @@ model User {
   sessions     Session[]
   memberships  Membership[]
   invites      Invite[]
+  itemsAdded   ShoppingItem[] @relation("addedBy")
+  itemsChecked ShoppingItem[] @relation("checkedBy")
 }
 
 // One row per signed-in browser. The cookie holds a random token; we only
@@ -42,6 +44,7 @@ model Household {
   createdAt DateTime     @default(now())
   members   Membership[]
   invites   Invite[]
+  items     ShoppingItem[]
 }
 
 enum Role {
@@ -76,4 +79,23 @@ model Invite {
   createdAt   DateTime  @default(now())
 
   @@index([householdId])
+}
+
+// One shared shopping list per household. Ticked items stay (crossed out)
+// until someone clears them, so people can see what's already in the cart.
+model ShoppingItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  householdId String    @db.Uuid
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  name        String
+  quantity    String? // free text such as "2 l" or "a big one"
+  addedById   String?   @db.Uuid
+  addedBy     User?     @relation("addedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  checkedById String?   @db.Uuid
+  checkedBy   User?     @relation("checkedBy", fields: [checkedById], references: [id], onDelete: SetNull)
+  checkedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([householdId, createdAt])
 }

@@ -3,7 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } 
 import { AuthProvider, useAuth } from './auth.tsx'
 import { AuthForm } from './pages/AuthForm.tsx'
 import { Home } from './pages/Home.tsx'
-import { HouseholdPage } from './pages/HouseholdPage.tsx'
+import { HouseholdLayout } from './pages/HouseholdLayout.tsx'
+import { MembersPage } from './pages/MembersPage.tsx'
+import { ShoppingPage } from './pages/ShoppingPage.tsx'
 import { InvitePage } from './pages/InvitePage.tsx'
 import { safeNext } from './next.ts'
 
@@ -32,7 +34,10 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<SignedIn><Home /></SignedIn>} />
-          <Route path="/households/:householdId" element={<SignedIn><HouseholdPage /></SignedIn>} />
+          <Route path="/households/:householdId" element={<SignedIn><HouseholdLayout /></SignedIn>}>
+            <Route index element={<ShoppingPage />} />
+            <Route path="members" element={<MembersPage />} />
+          </Route>
           <Route path="/invite/:token" element={<InvitePage />} />
           <Route path="/login" element={<SignedOut><AuthForm key="login" mode="login" /></SignedOut>} />
           <Route path="/signup" element={<SignedOut><AuthForm key="signup" mode="signup" /></SignedOut>} />
