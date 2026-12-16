@@ -21,6 +21,8 @@ model User {
   invites      Invite[]
   itemsAdded   ShoppingItem[] @relation("addedBy")
   itemsChecked ShoppingItem[] @relation("checkedBy")
+  choresAssigned  Chore[]           @relation("assignee")
+  choresCompleted ChoreCompletion[]
 }
 
 // One row per signed-in browser. The cookie holds a random token; we only
@@ -45,6 +47,7 @@ model Household {
   members   Membership[]
   invites   Invite[]
   items     ShoppingItem[]
+  chores    Chore[]
 }
 
 enum Role {
@@ -61,6 +64,7 @@ model Membership {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   role        Role      @default(MEMBER)
   joinedAt    DateTime  @default(now())
+  choreTurns  ChoreParticipant[]
 
   @@id([householdId, userId])
   @@index([userId])
@@ -98,4 +102,56 @@ model ShoppingItem {
   updatedAt   DateTime  @updatedAt
 
   @@index([householdId, createdAt])
+}
+
+// A repeating chore. It rotates between its participants: when the person
+// whose turn it is (the assignee) is done, the next participant takes over.
+model Chore {
+  id           String             @id @default(uuid()) @db.Uuid
+  householdId  String             @db.Uuid
+  household    Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  title        String
+  intervalDays Int // repeats this many days after it was last done
+  dueOn        DateTime           @db.Date // a calendar day, no time or time zone
+  assigneeId   String?            @db.Uuid
+  assignee     User?              @relation("assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  // Counts completions. "Done" must name the turn it completes, so two people
+  // pressing Done for the same turn can't move the rotation on twice.
+  turn         Int                @default(0)
+  participants ChoreParticipant[]
+  completions  ChoreCompletion[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  // Lets ChoreParticipant point at (chore, household) together.
+  @@unique([id, householdId])
+  @@index([householdId, dueOn])
+}
+
+// The people a chore rotates between, in order. The foreign key to Membership
+// means only members of the chore's own household can take part, and leaving
+// the household removes you from every rotation (onDelete: Cascade).
+model ChoreParticipant {
+  choreId     String     @db.Uuid
+  householdId String     @db.Uuid
+  chore       Chore      @relation(fields: [choreId, householdId], references: [id, householdId], onDelete: Cascade)
+  userId      String     @db.Uuid
+  membership  Membership @relation(fields: [householdId, userId], references: [householdId, userId], onDelete: Cascade)
+  position    Int
+
+  @@id([choreId, userId])
+  @@index([householdId, userId])
+}
+
+// History: who did a chore and on which day.
+model ChoreCompletion {
+  id          String   @id @default(uuid()) @db.Uuid
+  choreId     String   @db.Uuid
+  chore       Chore    @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  userId      String?  @db.Uuid
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  completedOn DateTime @db.Date
+  createdAt   DateTime @default(now())
+
+  @@index([choreId, createdAt])
 }

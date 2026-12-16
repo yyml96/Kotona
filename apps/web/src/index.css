@@ -219,3 +219,54 @@ a.button.primary:hover { background: var(--accent-hover); }
   width: 2.25rem; height: 2.25rem; border-radius: 8px;
 }
 .icon-button:hover { color: var(--danger); background: var(--bg); }
+
+/* Chores */
+.chores { list-style: none; padding: 0; margin: 0.75rem 0 0; }
+.chores > li { padding: 0.9rem 0; border-top: 1px solid var(--line); }
+.chores > li:first-child { border-top: 0; }
+.chore { display: flex; gap: 1rem; align-items: flex-start; position: relative; }
+/* A red bar beside overdue chores, drawn outside the text so nothing moves. */
+.chore.late::before {
+  content: ''; position: absolute; left: -0.75rem; top: 0.9rem; bottom: 0.9rem;
+  width: 3px; border-radius: 2px; background: var(--danger);
+}
+.chore-main { flex: 1; min-width: 0; }
+.chore-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.chore-title { font-weight: 600; }
+.chore-meta, .chore-last { margin: 0.2rem 0 0; }
+.due.late { color: var(--danger); font-weight: 600; }
+.due.today { color: var(--accent); font-weight: 600; }
+.rotation { display: flex; flex-wrap: wrap; gap: 0.25rem; list-style: none; padding: 0; margin: 0.45rem 0 0; }
+.rotation li { display: flex; align-items: center; gap: 0.25rem; }
+.rotation li > span { padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+.rotation li + li::before { content: '→'; color: var(--muted); }
+.rotation li > span.current { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chore-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; }
+.chore-actions .small-button:disabled { opacity: 0.6; cursor: progress; }
+
+.chore-form { margin: 1rem 0 0.5rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.chore-form h3 { margin-top: 0; }
+.chore-form input, .chore-form select {
+  font: inherit; padding: 0.55rem 0.75rem; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text);
+}
+.chore-form .field input { width: 100%; }
+.chore-form input[aria-invalid] { border-color: var(--danger); }
+.chore-form-row { display: flex; gap: 1rem; flex-wrap: wrap; }
+.chore-form-row .field { flex: 1; min-width: 10rem; }
+.every { display: flex; gap: 0.5rem; }
+.chore-form .every input { width: 5rem; flex: none; }
+.rotation-picker { border: 0; padding: 0; margin: 0 0 1rem; }
+.rotation-picker legend { font-weight: 600; margin-bottom: 0.35rem; padding: 0; }
+.rotation-picker ol { margin: 0; padding-left: 1.5rem; }
+.rotation-picker li { padding: 0.1rem 0; }
+.rotation-picker li > * { vertical-align: middle; }
+.rotation-name { display: inline-block; min-width: 8rem; }
+.rotation-picker .icon-button { font-size: 1.1rem; width: 2rem; height: 2rem; }
+.rotation-picker .icon-button:disabled { opacity: 0.3; cursor: default; }
+.add-people { display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0 0; }
+.chip {
+  padding: 0.2rem 0.65rem; border-radius: 999px; border: 1px dashed var(--line);
+  background: var(--surface); color: var(--text);
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }

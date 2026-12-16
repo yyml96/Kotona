@@ -39,7 +39,7 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
   next()
 }
 
-type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0]
+export type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0]
 
 /**
  * Run a change to a household's members while holding a lock on the household row.

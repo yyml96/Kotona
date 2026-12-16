@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { AuthProvider, useAuth } from './auth.tsx'
+import { ChoresPage } from './pages/ChoresPage.tsx'
 import { AuthForm } from './pages/AuthForm.tsx'
 import { Home } from './pages/Home.tsx'
 import { HouseholdLayout } from './pages/HouseholdLayout.tsx'
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/" element={<SignedIn><Home /></SignedIn>} />
           <Route path="/households/:householdId" element={<SignedIn><HouseholdLayout /></SignedIn>}>
             <Route index element={<ShoppingPage />} />
+            <Route path="chores" element={<ChoresPage />} />
             <Route path="members" element={<MembersPage />} />
           </Route>
           <Route path="/invite/:token" element={<InvitePage />} />

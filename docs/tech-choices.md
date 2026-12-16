@@ -134,6 +134,34 @@ Successful logins don't count, so a real user who types their password right is 
 - **Locking the account after N failures**: also stops guessing, but lets anyone lock out any user from anywhere.
 - **CAPTCHA after a few failures**: adds friction and a third-party service; could be added later.
 
+## Chores that rotate
+
+No new libraries: chores are plain Prisma models and Express routes. The design choices are in the data model and the rules.
+
+**The model.** A `Chore` repeats every N days and has a due date and an assignee (whose turn it is). `ChoreParticipant` holds the people it rotates between, in order, so a chore can rotate between just some of the flatmates. `ChoreCompletion` is the history: who did it and when.
+- A participant row has a composite foreign key to `Membership` (household and user). The database itself guarantees that only members of that household can be in a rotation, and leaving the household removes you from every rotation (`onDelete: Cascade`).
+- A second composite key ties each participant row to its chore's household, so the two can't disagree.
+
+**Rules:**
+- **Whose turn is next:** the person after the assignee in the rotation, wrapping round. If someone else covers for them, the turn still moves on from the assignee, so covering for a flatmate doesn't cost you your own turn.
+- **When it's due again:** counted from the day it was actually done, not from the old due date. A chore done three days late isn't due again at once. The alternative, a fixed schedule ("bins every Tuesday"), suits collection days better and could be added later as an option.
+- **Someone leaves, or is taken out of a rotation:** if it was their turn, it goes to the next person after them in the old order who is still in. This happens in the same locked transaction as the membership change.
+- These rules are pure functions in `apps/api/src/chores.ts`, unit tested without a database.
+
+**Dates without time zones.** Due dates are Postgres `DATE` columns ("2026-12-23"), not timestamps, because a chore is due on a day, not at an instant. The server doesn't know each person's time zone, so "Done" sends the user's local date. The API accepts it only if it is within one day of the UTC date: time zones run from UTC-12 to UTC+14, so that covers every real "today". Days are added at UTC midnight, so daylight-saving changes can't shift a date. *Alternative:* store a time zone per household and let the server work out "today". This is more correct, but it's another setting to get wrong.
+
+**Two people pressing Done at once.** Each chore has a `turn` counter that goes up on every completion. "Done" sends the turn number the person saw, and if it no longer matches the API answers `409 Someone has already marked this done`. Two kinds of conflict are handled:
+- **A stale screen** (pressing Done on an old view): caught by the turn number. This is *optimistic concurrency*, the same idea as an ETag or a version column.
+- **Two requests arriving at the same moment:** the route locks the chore row (`SELECT … FOR UPDATE`) before checking the turn. A test sends three Dones at once and expects exactly one 200. With the lock removed, all three succeeded.
+
+*Alternatives:*
+- Last write wins: double completions and a skipped person.
+- A conditional `UPDATE … WHERE turn = $1` without a lock: atomic for the counter, but the edit route also changes the assignee, so both routes take the same lock.
+
+**Not optimistic on screen.** A ticked shopping item changes on screen before the server answers. "Done" waits for the answer, because the server decides who's next and the new due date, and the browser would have to copy those rules to guess them. The answer takes a few milliseconds.
+
+**One sync hook for every live tab.** The steps "join the room, then load, again on every reconnect" moved from the shopping page into `useLiveHousehold` (`apps/web/src/live.ts`). Shopping and chores both use it, and each page listens only for its own events (`item:*`, `chore:*`).
+
 ## Input checking: Zod
 
 **Why:** every request body is checked against a schema before it's used. The same schema produces the TypeScript type, so the front end and the API agree on the shape of the data.

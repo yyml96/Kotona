@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { formatDay } from '../src/chores.ts'
 import { db } from '../src/db.ts'
 import {
   alice,
@@ -128,5 +129,55 @@ describe('live shopping list', () => {
     const disconnected = new Promise((resolve) => bobSocket.once('disconnect', resolve))
     await b.post('/api/auth/logout').expect(204)
     await expect(disconnected).resolves.toBe('io server disconnect')
+  })
+})
+
+describe('live chores', () => {
+  const chores = () => `/api/households/${id}/chores`
+
+  it('sends new, done, edited and removed chores to everyone', async () => {
+    const bobSocket = await openList(b)
+    const saved = record(bobSocket, 'chore:saved')
+    const removed = record(bobSocket, 'chore:removed')
+
+    const today = formatDay(new Date())
+    const res = await a
+      .post(chores())
+      .send({ title: 'Bins', intervalDays: 7, dueOn: today, participantIds: [a.id, b.id] })
+      .expect(201)
+    const choreId = res.body.chore.id
+    await a.post(`${chores()}/${choreId}/complete`).send({ turn: 0, completedOn: today }).expect(200)
+    await a.patch(`${chores()}/${choreId}`).send({ title: 'Bins and glass' }).expect(200)
+    await a.delete(`${chores()}/${choreId}`).expect(204)
+    await settle()
+
+    expect(saved.map(([hid, chore]) => [hid, chore.title, chore.assignee?.name])).toEqual([
+      [id, 'Bins', 'Alice'],
+      [id, 'Bins', 'Bob'],
+      [id, 'Bins and glass', 'Bob'],
+    ])
+    expect(removed).toEqual([[id, choreId]])
+  })
+
+  it('sends the new rotation when someone leaves, but not to them', async () => {
+    const aliceSocket = await openList(a)
+    const bobSocket = await openList(b)
+    const aliceSaw = record(aliceSocket, 'chore:saved')
+    const bobSaw = record(bobSocket, 'chore:saved')
+
+    await a
+      .post(chores())
+      .send({ title: 'Bins', intervalDays: 7, dueOn: formatDay(new Date()), participantIds: [b.id, a.id] })
+      .expect(201)
+    await settle()
+    aliceSaw.length = 0
+    bobSaw.length = 0
+
+    await b.delete(`/api/households/${id}/members/${b.id}`).expect(204)
+    await settle()
+    expect(aliceSaw.map(([, chore]) => [chore.assignee?.name, chore.rotation.map((p) => p.name)])).toEqual([
+      ['Alice', ['Alice']],
+    ])
+    expect(bobSaw).toEqual([])
   })
 })

@@ -11,12 +11,15 @@ import { db } from '../db.ts'
 import { HttpError } from '../http-error.ts'
 import { closeHousehold, revokeAccess } from '../realtime.ts'
 import { requireUser } from '../sessions.ts'
+import { broadcastChores, handOverChores } from '../chores.ts'
+import { choresRouter } from './chores.ts'
 import { itemsRouter } from './items.ts'
 import { hashToken, newToken } from '../tokens.ts'
 
 export const householdsRouter = Router()
 householdsRouter.use(requireUser)
 householdsRouter.use('/:householdId/items', itemsRouter)
+householdsRouter.use('/:householdId/chores', choresRouter)
 
 const INVITE_DAYS = 7
 
@@ -120,7 +123,7 @@ householdsRouter.delete('/:householdId/members/:userId', requireMember, async (r
     throw new HttpError(403, 'Only admins of this household can do that')
   }
 
-  const deleted = await withHouseholdLock(householdId, async (tx) => {
+  const result = await withHouseholdLock(householdId, async (tx) => {
     const target = await tx.membership.findFirst({ where: { householdId, userId } })
     if (!target) throw new HttpError(404, 'Member not found')
 
@@ -128,15 +131,20 @@ householdsRouter.delete('/:householdId/members/:userId', requireMember, async (r
     if (memberCount === 1) {
       // The last person out: nothing would be left to manage it, so delete it.
       await tx.household.delete({ where: { id: householdId } })
-      return true
+      return { deleted: true, chores: [] }
     }
     if (target.role === 'ADMIN') await assertAnotherAdmin(tx, householdId, userId)
+    // Their turns pass to the next person before they leave the rotations.
+    const chores = await handOverChores(tx, householdId, userId)
     await tx.membership.delete({ where: { householdId_userId: { householdId, userId } } })
-    return false
+    return { deleted: false, chores }
   })
   // Live updates stop at once for whoever is no longer a member.
-  if (deleted) closeHousehold(req, householdId)
-  else revokeAccess(req, householdId, userId)
+  if (result.deleted) closeHousehold(req, householdId)
+  else {
+    revokeAccess(req, householdId, userId)
+    await broadcastChores(req, householdId, result.chores)
+  }
   res.status(204).end()
 })
 

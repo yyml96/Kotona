@@ -120,6 +120,59 @@ export type ShoppingItem = {
   updatedAt: string
 }
 
+// ---- Chores ----
+
+/** A calendar day as "YYYY-MM-DD". Days have no time zone, so they never shift. */
+export const daySchema = z.iso.date('Pick a date')
+
+const choreFields = {
+  title: z.string().trim().min(1, 'Name the chore').max(60, 'Use at most 60 characters'),
+  intervalDays: z.coerce
+    .number('Enter a number of days')
+    .int('Use whole days')
+    .min(1, 'At least every day')
+    .max(365, 'At most once a year'),
+  /** The people it rotates between, in order. The first one starts. */
+  participantIds: z
+    .array(z.uuid())
+    .min(1, 'Pick at least one person')
+    .max(30)
+    .refine((ids) => new Set(ids).size === ids.length, 'Each person can only be in once'),
+}
+
+export const createChoreSchema = z.object({ ...choreFields, dueOn: daySchema })
+export type CreateChoreInput = z.input<typeof createChoreSchema>
+
+export const updateChoreSchema = z
+  .object({ ...choreFields, dueOn: daySchema })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to change')
+export type UpdateChoreInput = z.input<typeof updateChoreSchema>
+
+export const completeChoreSchema = z.object({
+  /** The turn you saw on screen; if someone already did it, the API answers 409. */
+  turn: z.number().int().min(0),
+  /** Your local "today": the next due date is counted from it. */
+  completedOn: daySchema,
+})
+export type CompleteChoreInput = z.infer<typeof completeChoreSchema>
+
+export type Person = { id: string; name: string }
+
+export type Chore = {
+  id: string
+  title: string
+  intervalDays: number
+  dueOn: string
+  turn: number
+  /** Whose turn it is. Null only if nobody is left in the rotation. */
+  assignee: Person | null
+  /** Everyone it rotates between, in order. */
+  rotation: Person[]
+  lastDone: { by: string | null; on: string } | null
+  updatedAt: string
+}
+
 // ---- Live updates (Socket.IO) ----
 // Typed events: Socket.IO checks both sides against these at compile time.
 
@@ -129,6 +182,8 @@ export interface ServerToClientEvents {
   'item:saved': (householdId: string, item: ShoppingItem) => void
   'item:removed': (householdId: string, itemId: string) => void
   'items:cleared': (householdId: string, itemIds: string[]) => void
+  'chore:saved': (householdId: string, chore: Chore) => void
+  'chore:removed': (householdId: string, choreId: string) => void
   /** You were removed from the household, or it was deleted. */
   'household:gone': (householdId: string) => void
 }
