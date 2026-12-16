@@ -162,6 +162,44 @@ No new libraries: chores are plain Prisma models and Express routes. The design 
 
 **One sync hook for every live tab.** The steps "join the room, then load, again on every reconnect" moved from the shopping page into `useLiveHousehold` (`apps/web/src/live.ts`). Shopping and chores both use it, and each page listens only for its own events (`item:*`, `chore:*`).
 
+## Shared costs and settling up
+
+No new libraries. The interesting parts are how money is stored, the settle-up algorithm and the rules that stop money from going missing.
+
+**Money is whole cents.** Amounts are `Int` cents in the database and in JSON, never floating point: `19.99 * 100` is `1998.9999999999998` in JavaScript.
+- The form reads what people type ("12,50", "1 200 €") with `parseAmount` in `@kotona/shared`, using text and integer maths only.
+- An expense is split with `splitEvenly`. €10 between three people is 334 + 333 + 333 cents, so the shares always add up to the total, and the odd cents go to the first people in household order.
+- *Alternatives:* Postgres `NUMERIC` with a decimal library (decimal.js, dinero.js). That's needed for currency conversion or interest; overkill for splitting a grocery bill.
+
+**The model.**
+- `Expense` (who paid, how much), with one `ExpenseShare` row per person. Storing shares, not just "split between these people", means uneven splits can come later without changing the table.
+- `Payment` (money handed from one member to another).
+- Database `CHECK` constraints in the migration reject amounts of zero or less and payments to yourself, whatever the code does.
+
+**Balances** = paid − shares + payments sent − payments received, summed by the database with `GROUP BY` rather than by loading every row. Across a household they always add up to zero.
+
+**The fewest payments to settle up.** With *k* people who aren't even, *k* − 1 payments always work. You can do better only when a smaller group's balances cancel out on their own: a group of *m* people needs *m* − 1 payments. So the minimum is *k* minus the largest number of zero-sum groups the people can be split into.
+- **Exact search:** finding those groups is NP-hard in general (it contains the subset-sum problem). Households are small, so `src/settle.ts` tries every subset with bitmask dynamic programming, O(2ᵏ·k). That takes about a million steps for 16 people. Within each group, the person who owes most pays the person owed most.
+- **Greedy fallback:** above 16 unsettled people it uses the greedy plan alone, which needs at most *k* − 1 payments.
+- **Why it matters:** balances of +2, +2, +3, −3, −4 take 4 payments the greedy way but 3 with the exact search, and that example is the test.
+- **Proof:** a property test checks 300 random households against a separate, very slow brute-force search.
+- *Alternatives:* greedy only (what many apps do: simple, but sometimes one payment more than needed), or a min-cost-flow solver (it minimises money moved, not the number of payments).
+
+**Money can't disappear when people leave.**
+- **Leaving:** you can't leave, or be removed, while you owe money or are owed it. The API answers `409 Settle up first: You owe €4.00.`
+- **History:** an expense or payment that involves a former member can't be deleted, because that would give someone who is gone a balance again.
+- **Accounts:** users are referenced with `onDelete: Restrict`, so money history never loses who paid.
+- **Concurrency:** every money change takes the same household row lock as member changes. Without it, "Bob leaves" and "add an expense Bob shares" could both succeed at the same moment, and Bob would be gone owing €5. A test runs the two at once. With the lock removed (and a short pause to widen the gap) it failed 3 times out of 3.
+
+**One "costs changed" event, then a reload.** Shopping items and chores send the changed row, and the page merges it in. A new expense changes everyone's balance and the settle-up plan, so the page reloads the whole costs summary (one request) whenever `costs:changed` arrives. Reloads can overlap, so the page only uses the answer to its most recent request. *Alternative:* send the new balances in the event. That's less traffic, but it duplicates the summary endpoint and would have to be checked per member.
+
+**Currency.** One currency, EUR, for now (`CURRENCY` in `@kotona/shared`). A currency per household would be a single column. Mixing currencies in one household would need exchange rates, which is a much bigger feature.
+
+**A bug found on the way: connecting twice.** The "Reconnecting…" flash seen in milestone 4 came back while testing at phone width, so I chased it down:
+- In development, React runs effects twice. The page then called `socket.connect()` while the first connection was half open.
+- Socket.IO then sent a second handshake for the same connection, the server closed it, and the client waited a second before reconnecting.
+- Logs showed `connect` twice, then `transport close`. `useLiveHousehold` now calls `connect()` only when the socket isn't already connecting (`socket.active`). Five reloads were clean afterwards, where every reload had flashed before.
+
 ## Input checking: Zod
 
 **Why:** every request body is checked against a schema before it's used. The same schema produces the TypeScript type, so the front end and the API agree on the shape of the data.

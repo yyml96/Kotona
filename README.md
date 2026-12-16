@@ -2,7 +2,7 @@
 
 Kotona ("at home" in Finnish) is a shared household app for people who live together: shared shopping lists, chores and costs, updated live on everyone's phone.
 
-**Status:** milestones 1 to 4 of 6 are done (accounts, households and invite links, a live shopping list, rotating chores). See the [roadmap](#roadmap).
+**Status:** milestones 1 to 5 of 6 are done (accounts, households and invite links, a live shopping list, rotating chores, shared costs with settle-up). See the [roadmap](#roadmap).
 
 ## Stack
 
@@ -54,5 +54,5 @@ docs/         design notes
 2. ✅ Households: create one, invite flatmates by link, roles, login rate limiting
 3. ✅ Shopping lists that update live (Socket.IO)
 4. ✅ Chores that rotate between members
-5. Shared costs: balances and the fewest payments to settle up
+5. ✅ Shared costs: balances and the fewest payments to settle up
 6. Polish: installable on phones, end-to-end tests, live demo

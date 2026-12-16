@@ -173,6 +173,92 @@ export type Chore = {
   updatedAt: string
 }
 
+// ---- Shared costs ----
+// Money is always whole cents (integers): 0.1 + 0.2 is not 0.3 in floating point.
+
+export const CURRENCY = 'EUR'
+
+/** "12", "12.5", "12,50" or "1 200,00" → cents, or null if it isn't an amount. */
+export function parseAmount(text: string): number | null {
+  const match = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(text.replace(/[\s\u00a0€]/g, ''))
+  if (!match) return null
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
+}
+
+/** Split `cents` between people as evenly as cents allow; the first ones get the odd cents. */
+export function splitEvenly(cents: number, count: number): number[] {
+  const base = Math.floor(cents / count)
+  const extra = cents - base * count
+  return Array.from({ length: count }, (_, i) => base + (i < extra ? 1 : 0))
+}
+
+const cents = (what: string) =>
+  z
+    .number(`Enter ${what}`)
+    .int('Use whole cents')
+    .min(1, `${what[0]!.toUpperCase()}${what.slice(1)} must be more than zero`)
+    .max(100_000_000, 'That is more than €1,000,000')
+
+const people = z
+  .array(z.uuid())
+  .min(1, 'Pick at least one person')
+  .max(30)
+  .refine((ids) => new Set(ids).size === ids.length, 'Each person can only be in once')
+
+export const addExpenseSchema = z.object({
+  description: z.string().trim().min(1, 'What was it for?').max(80, 'Use at most 80 characters'),
+  amountCents: cents('an amount'),
+  paidById: z.uuid('Who paid?'),
+  /** Split evenly between these people. Shares are stored per person, so other splits can come later. */
+  splitBetween: people,
+  spentOn: daySchema,
+})
+export type AddExpenseInput = z.infer<typeof addExpenseSchema>
+
+export const addPaymentSchema = z
+  .object({
+    fromId: z.uuid(),
+    toId: z.uuid(),
+    amountCents: cents('an amount'),
+    paidOn: daySchema,
+  })
+  .refine((p) => p.fromId !== p.toId, { message: "You can't pay yourself", path: ['toId'] })
+export type AddPaymentInput = z.infer<typeof addPaymentSchema>
+
+export type Expense = {
+  id: string
+  description: string
+  amountCents: number
+  paidBy: Person
+  shares: { person: Person; amountCents: number }[]
+  spentOn: string
+  addedBy: string
+  createdAt: string
+}
+
+export type Payment = {
+  id: string
+  from: Person
+  to: Person
+  amountCents: number
+  paidOn: string
+  addedBy: string
+  createdAt: string
+}
+
+/** Positive: the household owes this person. Negative: they owe the household. */
+export type Balance = { person: Person; cents: number }
+
+/** One payment in the settle-up plan. */
+export type Transfer = { from: Person; to: Person; cents: number }
+
+export type Costs = {
+  balances: Balance[]
+  settleUp: Transfer[]
+  expenses: Expense[]
+  payments: Payment[]
+}
+
 // ---- Live updates (Socket.IO) ----
 // Typed events: Socket.IO checks both sides against these at compile time.
 
@@ -184,6 +270,8 @@ export interface ServerToClientEvents {
   'items:cleared': (householdId: string, itemIds: string[]) => void
   'chore:saved': (householdId: string, chore: Chore) => void
   'chore:removed': (householdId: string, choreId: string) => void
+  /** Something about money changed: balances depend on everything, so reload costs. */
+  'costs:changed': (householdId: string) => void
   /** You were removed from the household, or it was deleted. */
   'household:gone': (householdId: string) => void
 }

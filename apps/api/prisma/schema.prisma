@@ -23,6 +23,12 @@ model User {
   itemsChecked ShoppingItem[] @relation("checkedBy")
   choresAssigned  Chore[]           @relation("assignee")
   choresCompleted ChoreCompletion[]
+  expensesPaid    Expense[]         @relation("paidBy")
+  expensesAdded   Expense[]         @relation("addedBy")
+  expenseShares   ExpenseShare[]
+  paymentsSent    Payment[]         @relation("paymentFrom")
+  paymentsGot     Payment[]         @relation("paymentTo")
+  paymentsAdded   Payment[]         @relation("paymentAddedBy")
 }
 
 // One row per signed-in browser. The cookie holds a random token; we only
@@ -48,6 +54,8 @@ model Household {
   invites   Invite[]
   items     ShoppingItem[]
   chores    Chore[]
+  expenses  Expense[]
+  payments  Payment[]
 }
 
 enum Role {
@@ -154,4 +162,57 @@ model ChoreCompletion {
   createdAt   DateTime @default(now())
 
   @@index([choreId, createdAt])
+}
+
+// ---- Shared costs ----
+// Money is stored as whole cents (Int), never as floating point.
+// Users are referenced with onDelete: Restrict: money history must not lose
+// who paid. A member can only leave once their balance is zero.
+
+// Something one person paid for and several people share.
+model Expense {
+  id          String         @id @default(uuid()) @db.Uuid
+  householdId String         @db.Uuid
+  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  description String
+  amountCents Int
+  paidById    String         @db.Uuid
+  paidBy      User           @relation("paidBy", fields: [paidById], references: [id], onDelete: Restrict)
+  spentOn     DateTime       @db.Date
+  addedById   String         @db.Uuid
+  addedBy     User           @relation("addedBy", fields: [addedById], references: [id], onDelete: Restrict)
+  shares      ExpenseShare[]
+  createdAt   DateTime       @default(now())
+
+  @@index([householdId, spentOn])
+}
+
+// One person's part of an expense. The shares of an expense add up to its amount.
+model ExpenseShare {
+  expenseId   String  @db.Uuid
+  expense     Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  userId      String  @db.Uuid
+  user        User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  amountCents Int
+
+  @@id([expenseId, userId])
+  @@index([userId])
+}
+
+// Money handed from one member to another to settle up.
+model Payment {
+  id          String    @id @default(uuid()) @db.Uuid
+  householdId String    @db.Uuid
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  fromId      String    @db.Uuid
+  from        User      @relation("paymentFrom", fields: [fromId], references: [id], onDelete: Restrict)
+  toId        String    @db.Uuid
+  to          User      @relation("paymentTo", fields: [toId], references: [id], onDelete: Restrict)
+  amountCents Int
+  paidOn      DateTime  @db.Date
+  addedById   String    @db.Uuid
+  addedBy     User      @relation("paymentAddedBy", fields: [addedById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now())
+
+  @@index([householdId, paidOn])
 }
