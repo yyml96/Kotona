@@ -1,18 +1,15 @@
-import { createHash, randomBytes } from 'node:crypto'
 import type { NextFunction, Request, Response } from 'express'
 import type { PublicUser } from '@kotona/shared'
 import { db } from './db.ts'
 import { HttpError } from './http-error.ts'
+import { hashToken, newToken } from './tokens.ts'
 
 export const SESSION_COOKIE = 'kotona_session'
 const SESSION_DAYS = 30
 
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
-
 /** Create a session for the user and set the cookie on the response. */
 export async function startSession(res: Response, userId: string) {
-  // 32 random bytes: far too many possibilities to guess.
-  const token = randomBytes(32).toString('base64url')
+  const token = newToken()
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
   await db.session.create({ data: { tokenHash: hashToken(token), userId, expiresAt } })
 

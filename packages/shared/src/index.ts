@@ -31,3 +31,58 @@ export type ApiError = {
   error: string
   fields?: Record<string, string>
 }
+
+// ---- Households ----
+
+export const roles = ['ADMIN', 'MEMBER'] as const
+export type Role = (typeof roles)[number]
+
+export const householdNameSchema = z.object({
+  name: z.string().trim().min(1, 'Give the household a name').max(60, 'Use at most 60 characters'),
+})
+export type HouseholdNameInput = z.infer<typeof householdNameSchema>
+
+export const updateMemberSchema = z.object({
+  role: z.enum(roles),
+})
+export type UpdateMemberInput = z.infer<typeof updateMemberSchema>
+
+/** One row in "my households". */
+export type HouseholdSummary = {
+  id: string
+  name: string
+  myRole: Role
+  memberCount: number
+}
+
+export type Member = {
+  id: string
+  name: string
+  email: string
+  role: Role
+  joinedAt: string
+}
+
+export type HouseholdDetail = {
+  id: string
+  name: string
+  myRole: Role
+  members: Member[]
+}
+
+/** An invite link as admins see it in the list. The token itself is only shown once. */
+export type Invite = {
+  id: string
+  createdBy: string
+  expiresAt: string
+}
+
+/** What someone opening an invite link sees before joining. */
+export type InvitePreview = {
+  householdId: string
+  householdName: string
+  invitedBy: string
+  memberCount: number
+  /** Only set when the visitor is signed in. */
+  alreadyMember?: boolean
+}
