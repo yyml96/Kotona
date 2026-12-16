@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "kotona-api",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "PATH=/usr/local/bin:$PATH npm run dev --workspace @kotona/api"],
+      "port": 3000
+    },
+    {
+      "name": "kotona-web",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "PATH=/usr/local/bin:$PATH npm run dev --workspace @kotona/web -- --port 5173 --strictPort"],
+      "port": 5173
+    }
+  ]
+}

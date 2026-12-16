@@ -7,3 +7,4 @@ test-results/
 playwright-report/
 apps/api/src/generated/
 .DS_Store
+.claude/settings.local.json
