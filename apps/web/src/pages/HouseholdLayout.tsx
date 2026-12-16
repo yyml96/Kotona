@@ -112,6 +112,7 @@ export function HouseholdLayout() {
 
             <nav className="tabs" aria-label="Household">
               <NavLink to="" end>Shopping</NavLink>
+              <NavLink to="chores">Chores</NavLink>
               <NavLink to="members">Members ({household.members.length})</NavLink>
             </nav>
 

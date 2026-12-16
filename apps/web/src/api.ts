@@ -1,6 +1,9 @@
 import type {
   AddItemInput,
   ApiError,
+  Chore,
+  CompleteChoreInput,
+  CreateChoreInput,
   HouseholdDetail,
   HouseholdSummary,
   Invite,
@@ -10,6 +13,7 @@ import type {
   Role,
   ShoppingItem,
   SignupInput,
+  UpdateChoreInput,
   UpdateItemInput,
 } from '@kotona/shared'
 
@@ -69,6 +73,16 @@ export const api = {
     call<void>('DELETE', `/households/${id}/items/${itemId}`),
   clearChecked: (id: string) =>
     call<{ removed: number }>('DELETE', `/households/${id}/items/checked`),
+
+  chores: (id: string) => call<{ chores: Chore[] }>('GET', `/households/${id}/chores`),
+  addChore: (id: string, input: CreateChoreInput) =>
+    call<{ chore: Chore }>('POST', `/households/${id}/chores`, input),
+  updateChore: (id: string, choreId: string, input: UpdateChoreInput) =>
+    call<{ chore: Chore }>('PATCH', `/households/${id}/chores/${choreId}`, input),
+  completeChore: (id: string, choreId: string, input: CompleteChoreInput) =>
+    call<{ chore: Chore }>('POST', `/households/${id}/chores/${choreId}/complete`, input),
+  removeChore: (id: string, choreId: string) =>
+    call<void>('DELETE', `/households/${id}/chores/${choreId}`),
 
   previewInvite: (token: string) =>
     call<{ invite: InvitePreview }>('GET', `/invites/${encodeURIComponent(token)}`),
