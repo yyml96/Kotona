@@ -17,6 +17,8 @@ model User {
   passwordHash String
   createdAt    DateTime  @default(now())
   sessions     Session[]
+  memberships  Membership[]
+  invites      Invite[]
 }
 
 // One row per signed-in browser. The cookie holds a random token; we only
@@ -30,4 +32,48 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// A home shared by several people. Everything else (lists, chores, costs)
+// will hang off a household, so it is the unit of access control.
+model Household {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime     @default(now())
+  members   Membership[]
+  invites   Invite[]
+}
+
+enum Role {
+  ADMIN // can rename the household, invite, remove members and change roles
+  MEMBER
+}
+
+// Join table between users and households. A user can belong to several
+// households; the composite primary key stops the same person joining twice.
+model Membership {
+  householdId String    @db.Uuid
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        Role      @default(MEMBER)
+  joinedAt    DateTime  @default(now())
+
+  @@id([householdId, userId])
+  @@index([userId])
+}
+
+// A link anyone can use to join until it expires or an admin revokes it.
+// Like sessions, only the SHA-256 hash of the token is stored.
+model Invite {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique
+  householdId String    @db.Uuid
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById String    @db.Uuid
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+
+  @@index([householdId])
 }

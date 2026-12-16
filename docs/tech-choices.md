@@ -77,6 +77,42 @@ The front end and the API are separate programs in one repository (a "monorepo")
 - **Auth services (Auth0, Clerk, Supabase Auth)**: quicker and safer for a real business, but they hide what an interviewer wants to hear me explain.
 - **"Sign in with Google" (OAuth)**: could be added later on top of sessions.
 
+## Households, roles and invite links
+
+**How it's stored:** a `Membership` table links users to households and holds each person's role. A person can belong to more than one household (a flat and a summer cottage), and the composite primary key `(householdId, userId)` stops anyone joining twice.
+
+**Roles:** two of them, `ADMIN` and `MEMBER`. Admins rename the household, make invite links, change roles and remove people. Members can see everything and leave. There can be several admins, but never zero: demoting or removing the last admin is refused, and when the last person leaves, the household is deleted.
+
+**Keeping data private:** every household route runs a `requireMember` check first. To someone outside the household, every household route answers 404, never 403, because a 403 would confirm that the household exists. The tests try every route as an outsider.
+
+**The "at least one admin" rule and race conditions:** checking "is there another admin?" and then demoting isn't safe on its own. Two admins demoting each other at the same moment could both pass the check. So role changes and removals run in a transaction that first locks the household row (`SELECT … FOR UPDATE`), which makes those changes take turns. A test sends both requests at once. Without the lock it fails every time; with the lock it passes.
+
+**Invite links:** a random 32-byte token in the URL (`/invite/<token>`). The database stores only its SHA-256 hash, like sessions, so a leaked database can't be used to join households. Links work for 7 days for anyone who has them, and admins can cancel them. A link isn't tied to one email address, because flatmates share links in group chats. Anyone with the link can see the household's name before signing up; the token itself is the secret.
+
+**Alternatives:**
+- **Email invitations** (one person, one email, one-time code): tighter control, but they need an email service, and flatmates usually share links in a group chat anyway.
+- **A short join code** (like "K7P-2QX"): easy to type, but easy to guess unless it expires quickly and attempts are rate limited.
+- **A role/permission library (CASL, Casbin)**: worth it with many roles and rules. With two roles, a few lines of middleware are easier to read and test.
+- **Postgres Row-Level Security**: the database itself filters rows by user. Very strong, but awkward with Prisma and harder to explain than one guard function.
+- **Serializable transactions** instead of a row lock: Postgres would detect the conflict and abort one transaction, but then the app has to retry. The lock is simpler here.
+
+## Login rate limiting: express-rate-limit
+
+**Why:** without a limit, anyone can try passwords as fast as the server answers. Two counters, both over 15 minutes and both counting only failed attempts:
+- per IP address and email: 10 failures, so one account can't be guessed at.
+- per IP address alone: 100 failures, so one machine can't try a common password on many accounts.
+
+Successful logins don't count, so a real user who types their password right is never slowed down. IPv6 addresses are grouped by network (/56), because one person usually has a whole block of addresses. A blocked request gets `429 Too Many Requests` and the standard `RateLimit` headers. Behind Render's proxy, `TRUST_PROXY=1` makes Express read the visitor's real address from `X-Forwarded-For`.
+
+**Trade-off:** someone could lock a real user out for 15 minutes by failing on purpose, but only from their own IP address, because the main counter is keyed on IP and email together.
+
+**Alternatives:**
+- **Writing it myself**: a `Map` of counters is 20 lines, but the library already handles windows, headers, IPv6 grouping and pluggable stores.
+- **Storing counters in Redis or Postgres** (`rate-limit-redis`): needed with several server instances, which all have to share one count. Kotona runs one instance, so memory is fine for now, and the store can be swapped without changing the routes.
+- **Rate limiting at the proxy or CDN** (Nginx, Cloudflare): good extra protection, but it lives outside the code and the tests.
+- **Locking the account after N failures**: also stops guessing, but lets anyone lock out any user from anywhere.
+- **CAPTCHA after a few failures**: adds friction and a third-party service; could be added later.
+
 ## Input checking: Zod
 
 **Why:** every request body is checked against a schema before it's used. The same schema produces the TypeScript type, so the front end and the API agree on the shape of the data.

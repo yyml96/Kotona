@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { loginSchema, signupSchema } from '@kotona/shared'
 import { api, ApiRequestError } from '../api.ts'
 import { useAuth } from '../auth.tsx'
+import { safeNext } from '../next.ts'
 
 type Mode = 'login' | 'signup'
 
@@ -29,6 +30,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const t = copy[mode]
   const { setUser } = useAuth()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const next = safeNext(params.get('next'))
+  // Keep ?next= when switching between log in and sign up.
+  const switchTo = next === '/' ? t.switchTo : `${t.switchTo}?next=${encodeURIComponent(next)}`
   const [fields, setFields] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,7 +61,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           ? await api.signup(parsed.data as Parameters<typeof api.signup>[0])
           : await api.login(parsed.data)
       setUser(res.user)
-      navigate('/', { replace: true })
+      navigate(next, { replace: true })
     } catch (err) {
       if (err instanceof ApiRequestError) {
         setFields(err.fields)
@@ -105,7 +110,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       </form>
 
       <p className="switch">
-        {t.switchText} <Link to={t.switchTo}>{t.switchLink}</Link>
+        {t.switchText} <Link to={switchTo}>{t.switchLink}</Link>
       </p>
     </main>
   )
